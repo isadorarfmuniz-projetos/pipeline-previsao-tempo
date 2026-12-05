@@ -22,6 +22,10 @@ def sessao_http():
     sessao.mount("https://", HTTPAdapter(max_retries=retry))
     return sessao
 
+def validar_resposta(dados):
+    daily = dados.get("daily") if isinstance(dados, dict) else None
+    if not daily or not daily.get("time"):
+        raise ValueError("resposta da Open-Meteo sem dados diários")
 
 def buscar_forecast():
     resposta = sessao_http().get(
@@ -37,7 +41,9 @@ def buscar_forecast():
         timeout=30,
     )
     resposta.raise_for_status()
-    return resposta.json()
+    dados = resposta.json()
+    validar_resposta(dados)
+    return dados
 
 
 def cliente_s3():
