@@ -44,3 +44,15 @@ Temperatura máxima do dia seguinte (`temperature_2m_max` de D+1), prevista na e
 ## Limites
 
 Uso não comercial: menos de 10.000 chamadas por dia, 5.000 por hora e 600 por minuto.
+
+## Gold: features diárias
+
+Tabela `gold/open_meteo/features_diarias`, uma linha por dia. As features de um dia D usam apenas dados até D. O alvo é a temperatura máxima de D+1; a linha mais recente fica sem alvo e é usada para prever o dia seguinte.
+
+| Coluna | Descrição |
+| --- | --- |
+| `temp_max_lag1`, `temp_max_lag2`, `temp_max_lag7` | Temperatura máxima de 1, 2 e 7 dias antes |
+| `temp_max_media3`, `temp_max_media7`, `temp_max_media14` | Média móvel da máxima, incluindo o dia D |
+| `chuva_soma7`, `vento_media7` | Chuva acumulada e vento médio dos últimos 7 dias |
+| `sen_dia`, `cos_dia` | Dia do ano em seno e cosseno |
+| `alvo_temp_max_c` | Máxima do dia seguinte (alvo do modelo) |

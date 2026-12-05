@@ -2,6 +2,7 @@ import os
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
+from src.transform.spark_utils import criar_spark
 
 VARIAVEIS = [
     "temperature_2m_max",
@@ -9,19 +10,19 @@ VARIAVEIS = [
     "precipitation_sum",
     "wind_speed_10m_max",
 ]
-
-spark = (
-    SparkSession.builder.appName("bronze_para_silver_observado")
-    .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
-    .config("spark.hadoop.fs.s3a.endpoint", os.environ["MINIO_ENDPOINT"])
-    .config("spark.hadoop.fs.s3a.endpoint.region", "us-east-1")
-    .config("spark.hadoop.fs.s3a.access.key", os.environ["MINIO_ROOT_USER"])
-    .config("spark.hadoop.fs.s3a.secret.key", os.environ["MINIO_ROOT_PASSWORD"])
-    .config("spark.hadoop.fs.s3a.path.style.access", "true")
-    .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
-    .getOrCreate()
-)
+spark = criar_spark("bronze_para_silver_observado")
+# spark = (
+#     SparkSession.builder.appName("bronze_para_silver_observado")
+#     .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
+#     .config("spark.hadoop.fs.s3a.endpoint", os.environ["MINIO_ENDPOINT"])
+#     .config("spark.hadoop.fs.s3a.endpoint.region", "us-east-1")
+#     .config("spark.hadoop.fs.s3a.access.key", os.environ["MINIO_ROOT_USER"])
+#     .config("spark.hadoop.fs.s3a.secret.key", os.environ["MINIO_ROOT_PASSWORD"])
+#     .config("spark.hadoop.fs.s3a.path.style.access", "true")
+#     .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
+#     .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
+#     .getOrCreate()
+# )
 
 bronze = "s3a://datalake/bronze/open_meteo/archive/ano=*/resposta.json"
 silver = "s3a://datalake/silver/open_meteo/observado"
