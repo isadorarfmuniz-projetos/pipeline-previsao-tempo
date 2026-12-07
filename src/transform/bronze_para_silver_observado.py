@@ -1,8 +1,7 @@
-import os
-
-from pyspark.sql import SparkSession
+from pyspark.sql import Window
 from pyspark.sql import functions as F
-from src.transform.spark_utils import criar_spark
+
+from spark_utils import criar_spark
 
 VARIAVEIS = [
     "temperature_2m_max",
@@ -10,49 +9,63 @@ VARIAVEIS = [
     "precipitation_sum",
     "wind_speed_10m_max",
 ]
+
+BRONZE_ARCHIVE = "s3a://datalake/bronze/open_meteo/archive/ano=*/resposta.json"
+BRONZE_FORECAST = "s3a://datalake/bronze/open_meteo/forecast/data_execucao=*/resposta.json"
+SILVER = "s3a://datalake/silver/open_meteo/observado"
+
 spark = criar_spark("bronze_para_silver_observado")
-# spark = (
-#     SparkSession.builder.appName("bronze_para_silver_observado")
-#     .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
-#     .config("spark.hadoop.fs.s3a.endpoint", os.environ["MINIO_ENDPOINT"])
-#     .config("spark.hadoop.fs.s3a.endpoint.region", "us-east-1")
-#     .config("spark.hadoop.fs.s3a.access.key", os.environ["MINIO_ROOT_USER"])
-#     .config("spark.hadoop.fs.s3a.secret.key", os.environ["MINIO_ROOT_PASSWORD"])
-#     .config("spark.hadoop.fs.s3a.path.style.access", "true")
-#     .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-#     .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
-#     .getOrCreate()
-# )
 
-bronze = "s3a://datalake/bronze/open_meteo/archive/ano=*/resposta.json"
-silver = "s3a://datalake/silver/open_meteo/observado"
 
-bruto = spark.read.option("multiLine", True).json(bronze)
-
-linhas = bruto.select(F.explode(F.arrays_zip("daily.time", *[f"daily.{v}" for v in VARIAVEIS])).alias("r"))
-
-observado = (
-    linhas.select(
+def explodir(bruto, com_arquivo=False):
+    zip_dias = F.arrays_zip("daily.time", *[f"daily.{v}" for v in VARIAVEIS])
+    colunas = [F.explode(zip_dias).alias("r")]
+    if com_arquivo:
+        colunas.append(F.col("_metadata.file_path").alias("arquivo"))
+    saida = [
         F.to_date("r.time").alias("data"),
         F.col("r.temperature_2m_max").cast("double").alias("temp_max_c"),
         F.col("r.temperature_2m_min").cast("double").alias("temp_min_c"),
         F.col("r.precipitation_sum").cast("double").alias("chuva_mm"),
         F.col("r.wind_speed_10m_max").cast("double").alias("vento_max_kmh"),
-    )
-    .where(F.col("data").isNotNull())
+    ]
+    if com_arquivo:
+        saida.append(F.col("arquivo"))
+    return bruto.select(*colunas).select(*saida).where(F.col("data").isNotNull())
+
+
+# histórico: o archive tem prioridade
+archive = (
+    explodir(spark.read.option("multiLine", True).json(BRONZE_ARCHIVE))
     .dropDuplicates(["data"])
     .withColumn("fonte", F.lit("archive"))
-    .withColumn("ano", F.year("data"))
 )
 
-observado.write.mode("overwrite").partitionBy("ano").parquet(silver)
+# dias recentes: forecast, só dias completos (anteriores à data da execução)
+forecast = explodir(spark.read.option("multiLine", True).json(BRONZE_FORECAST), com_arquivo=True)
+forecast = forecast.withColumn(
+    "data_execucao",
+    F.to_date(F.regexp_extract("arquivo", r"data_execucao=(\d{4}-\d{2}-\d{2})", 1)),
+).drop("arquivo")
 
-resultado = spark.read.parquet(silver)
-total = resultado.count()
-print("linhas:", total)
-print("dias distintos:", resultado.select("data").distinct().count())
-resultado.agg(F.min("data"), F.max("data")).show()
-resultado.select(
-    *[F.sum(F.col(c).isNull().cast("int")).alias(f"nulos_{c}") for c in ["temp_max_c", "temp_min_c", "chuva_mm", "vento_max_kmh"]]
+mais_recente = Window.partitionBy("data").orderBy(F.col("data_execucao").desc())
+recente = (
+    forecast.where(F.col("data") < F.col("data_execucao"))
+    .where(F.col("temp_max_c").isNotNull())
+    .withColumn("rn", F.row_number().over(mais_recente))
+    .where(F.col("rn") == 1)
+    .drop("rn", "data_execucao")
+    .join(archive.select("data"), "data", "left_anti")
+    .withColumn("fonte", F.lit("forecast"))
+)
+
+observado = archive.unionByName(recente).withColumn("ano", F.year("data"))
+observado.write.mode("overwrite").partitionBy("ano").parquet(SILVER)
+
+resultado = spark.read.parquet(SILVER)
+print("linhas:", resultado.count())
+resultado.groupBy("fonte").agg(
+    F.count("*").alias("dias"), F.min("data").alias("inicio"), F.max("data").alias("fim")
 ).show()
+
 spark.stop()
