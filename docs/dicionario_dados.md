@@ -56,3 +56,17 @@ Tabela `gold/open_meteo/features_diarias`, uma linha por dia. As features de um 
 | `chuva_soma7`, `vento_media7` | Chuva acumulada e vento médio dos últimos 7 dias |
 | `sen_dia`, `cos_dia` | Dia do ano em seno e cosseno |
 | `alvo_temp_max_c` | Máxima do dia seguinte (alvo do modelo) |
+
+## Silver: baseline da Open-Meteo (previous_day1)
+
+Caminho: `silver/open_meteo/baseline_previous_day1` (partição `ano`).
+
+| coluna | descrição |
+|---|---|
+| data | dia previsto (data alvo) |
+| temp_max_prevista_d1_c | máxima do dia segundo a previsão feita na véspera (máximo das 24 horas de `temperature_2m_previous_day1`) |
+
+- Cobertura: 20/01/2024 em diante (antes disso a API não devolve a previsão de D-1 para a região).
+- Só entram dias com as 24 horas preenchidas.
+- MAE contra o observado (até 07/12/2026): 0,921 °C em 1052 dias.
+- Período de avaliação dos modelos: o mesmo do baseline, para a comparação ser justa.
