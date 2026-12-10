@@ -15,9 +15,11 @@ from mlflow import MlflowClient
 from avaliar_baselines import ALVO, NAO_FEATURES, metricas
 from avaliar_correcao import gb, ridge
 from dados import carregar_dataset, previsao_openmeteo
+from banco import gravar_ciclo
 
 EXPERIMENTO = "previsao-temp-max-sjc"
 JANELA_DIAS = 60
+MARGEM = 0.03  # o desafiante precisa ganhar da Open-Meteo por pelo menos 3% de MAE
 TIPOS_CONFIAVEIS = ["sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"]
 
 # nome: (construtor, conjunto de features, aprende o resíduo da Open-Meteo?)
@@ -90,7 +92,9 @@ def main():
     print()
     print(tabela.to_string(index=False))
 
-    campeao = tabela.iloc[0]["modelo"]
+    mae = tabela.set_index("modelo")["MAE"]
+    melhor = mae.drop(["open_meteo", "persistencia"]).idxmin()
+    campeao = melhor if mae[melhor] <= mae["open_meteo"] * (1 - MARGEM) else "open_meteo"
     MlflowClient().set_tag(resultados[campeao][1], "campeao", "true")
 
     # Previsão para o próximo dia, com o campeão
@@ -114,6 +118,7 @@ def main():
         p = float(modelo.predict(X)[0])
         previsao = om_prev + p if residuo else p
 
+    gravar_ciclo(execucao, tabela, campeao, JANELA_DIAS, data_alvo, previsao, om_prev, df)
     print(f"\ncampeão: {campeao}")
     print(f"previsão da máxima para {data_alvo}: {previsao:.1f} °C (Open-Meteo: {om_prev:.1f} °C)")
 
