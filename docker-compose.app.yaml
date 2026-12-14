@@ -1,0 +1,21 @@
+services:
+  app:
+    build: .
+    image: pipeline-app:latest
+    profiles: ["jobs"]
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      POSTGRES_HOST: postgres-clima
+      POSTGRES_DB: clima
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      HADOOP_AWS_VERSION: ${HADOOP_AWS_VERSION}
+    volumes:
+      - spark_ivy:/ivy
+    depends_on:
+      - minio
+      - postgres-clima
+      - mlflow
